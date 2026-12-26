@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Neon Uzay Kalkanı</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&display=swap');
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 20%, #111836 0%, #060913 70%, #03040a 100%);
+      font-family: 'Orbitron', sans-serif;
+      color: #e2e8f0;
+    }
+
+    .game-shell {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      height: 100%;
+      padding: 12px;
+      gap: 10px;
+    }
+
+    .hud-bar {
+      width: 100%;
+      max-width: 760px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 16px;
+      border-radius: 16px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      backdrop-filter: blur(10px);
+      box-shadow: 0 0 25px rgba(14, 165, 233, 0.12);
+    }
+
+    .canvas-wrap {
+      position: relative;
+      width: 100%;
+      max-width: 760px;
+      flex: 1;
+      min-height: 300px;
+      border-radius: 20px;
+      overflow: hidden;
+      border: 2px solid rgba(56, 189, 248, 0.35);
+      box-shadow:
+        0 0 40px rgba(56, 189, 248, 0.18),
+        inset 0 0 60px rgba(2, 6, 23, 0.85);
+      background: #050814;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+      background: rgba(5, 8, 20, 0.78);
+      backdrop-filter: blur(6px);
+      transition: opacity 0.25s ease;
+      z-index: 10;
+    }
+
+    .overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .neon-btn {
+      background: linear-gradient(135deg, #06b6d4 0%, #6366f1 100%);
+      border: 1px solid rgba(165, 243, 252, 0.6);
+      border-radius: 14px;
+      color: #ffffff;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      box-shadow: 0 0 22px rgba(6, 182, 212, 0.45), 0 4px 0 #1e1b4b;
+      transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
+      cursor: pointer;
+    }
+
+    .neon-btn:hover {
+      filter: brightness(1.1);
+      box-shadow: 0 0 30px rgba(99, 102, 241, 0.65), 0 4px 0 #1e1b4b;
+    }
+
+    .neon-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 0 14px rgba(6, 182, 212, 0.35), 0 1px 0 #1e1b4b;
+    }
+
+    .ctrl-btn {
+      background: rgba(30, 41, 59, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 14px;
+      box-shadow: 0 4px 0 rgba(15, 23, 42, 0.9);
+      transition: transform 0.08s ease, background 0.12s ease;
+      cursor: pointer;
+    }
+
+    .ctrl-btn:active, .ctrl-btn.active {
+      transform: translateY(3px);
+      background: rgba(6, 182, 212, 0.35);
+      border-color: #22d3ee;
+    }
+  </style>
+</head>
+<body>
+  <div class="game-shell">
+    <div class="hud-bar">
+      <div class="flex items-center gap-4 sm:gap-6 text-xs sm:text-sm">
+        <div>
+          <span class="text-slate-400">SKOR</span>
+          <span id="scoreEl" class="ml-1.5 text-cyan-300 font-black text-base sm:text-lg">0</span>
+        </div>
+        <div>
+          <span class="text-slate-400">REKOR</span>
+          <span id="bestEl" class="ml-1.5 text-amber-300 font-bold text-base sm:text-lg">0</span>
+        </div>
+        <div>
+          <span class="text-slate-400">CAN</span>
+          <span id="livesEl" class="ml-1.5 text-rose-400 font-bold text-base sm:text-lg">♥♥♥</span>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="pauseBtn" class="ctrl-btn px-3 py-1.5 text-xs font-bold text-slate-200" type="button">
+          Duraklat
+        </button>
+        <button id="soundBtn" class="ctrl-btn px-3 py-1.5 text-xs font-bold text-cyan-300" type="button">
+          Ses: Açık
+        </button>
+      </div>
+    </div>
+
+    <div class="canvas-wrap" id="canvasWrap">
+      <canvas id="gameCanvas"></canvas>
+
+      <div id="overlay" class="overlay">
+        <div class="text-4xl mb-2">🛡️</div>
+        <h1 id="overlayTitle" class="text-2xl sm:text-4xl font-black tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-sky-400 to-indigo-400 mb-2">
+          NEON UZAY KALKANI
+        </h1>
+        <p id="overlayDesc" class="text-xs sm:text-sm text-slate-300 max-w-md mb-6 leading-relaxed">
+          Gelen meteorlardan kaç, lazerlerle parçala ve enerji çekirdeklerini topla!
+          <br />
+          <span class="text-cyan-300">Klavye:</span> ← → / A D ile hareket, Boşluk ile ateş.
+          <span class="text-indigo-300">Mobil:</span> Dokun veya alttaki butonları kullan.
+        </p>
+        <button id="startBtn" class="neon-btn px-8 py-3.5 text-sm sm:text-base" type="button">
+          OYUNA BAŞLA
+        </button>
+      </div>
+    </div>
+
+    <div class="w-full max-w-760px flex items-center justify-center gap-3 sm:gap-5" style="max-width: 760px;">
+      <button id="leftBtn" class="ctrl-btn flex-1 py-3 text-lg font-bold text-slate-100" type="button" aria-label="Sola Git">
+        ◀
+      </button>
+      <button id="fireBtn" class="neon-btn flex-[1.6] py-3 text-sm sm:text-base tracking-widest" type="button" aria-label="Ateş Et">
+        ⚡ ATEŞ
+      </button>
+      <button id="rightBtn" class="ctrl-btn flex-1 py-3 text-lg font-bold text-slate-100" type="button" aria-label="Sağa Git">
+        ▶
+      </button>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+      const wrap = document.getElementById('canvasWrap');
+
+      const scoreEl = document.getElementById('scoreEl');
+      const bestEl = document.getElementById('bestEl');
+      const livesEl = document.getElementById('livesEl');
+      const overlay = document.getElementById('overlay');
+      const overlayTitle = document.getElementById('overlayTitle');
+      const overlayDesc = document.getElementById('overlayDesc');
+      const startBtn = document.getElementById('startBtn');
+      const pauseBtn = document.getElementById('pauseBtn');
+      const soundBtn = document.getElementById('soundBtn');
+
+      const leftBtn = document.getElementById('leftBtn');
+      const rightBtn = document.getElementById('rightBtn');
+      const fireBtn = document.getElementById('fireBtn');
+
+      let bestScore = 0;
+      try {
+        bestScore = parseInt(localStorage.getItem('neon_shield_best') || '0', 10) || 0;
+      } catch (e) {
+        bestScore = 0;
+      }
+      bestEl.textContent = bestScore;
+
+      let audioCtx = null;
+      let soundEnabled = true;
+
+      function playTone(freq, duration, type = 'sine', volume = 0.08, slideTo = null) {
+        if (!soundEnabled) return;
+        try {
+          if (!audioCtx) {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            audioCtx = new AudioContext();
+          }
+          if (audioCtx.state === 'suspended') {
+            audioCtx.resume();
+          }
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          if (slideTo) {
+            osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+          }
+          gain.gain.setValueAtTime(volume, now);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + duration);
+        } catch (err) {}
+      }
+
+      const state = {
+        mode: 'menu',
+        width: 760,
+        height: 480,
+        score: 0,
+        lives: 3,
+        difficulty: 1,
+        fireCooldown: 0,
+        spawnTimer: 0,
+        powerupTimer: 0,
+        shieldTimer: 0,
+        rapidTimer: 0,
+        shake: 0,
+        keys: { left: false, right: false, fire: false },
+        pointerX: null,
+        player: { x: 380, y: 420, width: 46, height: 34, speed: 440 },
+        bullets: [],
+        enemies: [],
+        powerups: [],
+        particles: [],
+        stars: []
+      };
+
+      function initStars() {
+        state.stars = Array.from({ length: 70 }, () => ({
+          x: Math.random() * state.width,
+          y: Math.random() * state.height,
+          r: Math.random() * 1.8 + 0.5,
+          speed: Math.random() * 70 + 25,
+          alpha: Math.random() * 0.7 + 0.25
+        }));
+      }
+
+      function resizeCanvas() {
+        const rect = wrap.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        state.width = Math.max(300, rect.width);
+        state.height = Math.max(260, rect.height);
+        canvas.width = Math.floor(state.width * dpr);
+        canvas.height = Math.floor(state.height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        state.player.y = state.height - 54;
+        state.player.x = Math.min(Math.max(state.player.x, 36), state.width - 36);
+        if (state.stars.length === 0) initStars();
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      function updateHud() {
+        scoreEl.textContent = state.score;
+        bestEl.textContent = bestScore;
+        livesEl.textContent = '♥'.repeat(Math.max(0, state.lives)) || '0';
+      }
+
+      function spawnParticles(x, y, color, count = 14, speed = 180) {
+        for (let i = 0; i < count; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const spd = Math.random() * speed + 35;
+          state.particles.push({
+            x,
+            y,
+            vx: Math.cos(angle) * spd,
+            vy: Math.sin(angle) * spd,
+            life: Math.random() * 0.45 + 0.25,
+            maxLife: 0.7,
+            size: Math.random() * 3.5 + 1.5,
+            color
+          });
+        }
+      }
+
+      function startGame() {
+        state.mode = 'playing';
+        state.score = 0;
+        state.lives = 3;
+        state.difficulty = 1;
+        state.fireCooldown = 0;
+        state.spawnTimer = 0.4;
+        state.powerupTimer = 6;
+        state.shieldTimer = 0;
+        state.rapidTimer = 0;
+        state.shake = 0;
+        state.bullets = [];
+        state.enemies = [];
+        state.powerups = [];
+        state.particles = [];
+        state.player.x = state.width / 2;
+        state.player.y = state.height - 54;
+        pauseBtn.textContent = 'Duraklat';
+        overlay.classList.add('hidden');
+        updateHud();
+        playTone(440, 0.16, 'triangle', 0.08, 780);
+      }
+
+      function gameOver() {
+        state.mode = 'gameover';
+        if (state.score > bestScore) {
+          bestScore = state.score;
+          try {
+            localStorage.setItem('neon_shield_best', String(bestScore));
+          } catch (e) {}
+        }
+        updateHud();
+        overlayTitle.textContent = 'OYUN BİTTİ';
+        overlayDesc.innerHTML = `Skorun: <span class="text-cyan-300 font-bold">${state.score}</span> · En Yüksek: <span class="text-amber-300 font-bold">${bestScore}</span><br/>Tekrar denemek için butona bas!`;
+        startBtn.textContent = 'TEKRAR OYNA';
+        overlay.classList.remove('hidden');
+        playTone(260, 0.4, 'sawtooth', 0.09, 75);
+      }
+
+      function togglePause() {
+        if (state.mode === 'playing') {
+          state.mode = 'paused';
+          pauseBtn.textContent = 'Devam';
+          overlayTitle.textContent = 'DURAKLATILDI';
+          overlayDesc.textContent = 'Hazır olduğunda devam edebilirsin.';
+          startBtn.textContent = 'DEVAM ET';
+          overlay.classList.remove('hidden');
+        } else if (state.mode === 'paused') {
+          state.mode = 'playing';
+          pauseBtn.textContent = 'Duraklat';
+          overlay.classList.add('hidden');
+        }
+      }
+
+      function fireBullet() {
+        if (state.mode !== 'playing' || state.fireCooldown > 0) return;
+        const p = state.player;
+        state.bullets.push({ x: p.x, y: p.y - 22, vy: -620, color: '#22d3ee' });
+        if (state.rapidTimer > 0) {
+          state.bullets.push({ x: p.x - 16, y: p.y - 10, vy: -600, color: '#a5b4fc' });
+          state.bullets.push({ x: p.x + 16, y: p.y - 10, vy: -600, color: '#a5b4fc' });
+          state.fireCooldown = 0.14;
+        } else {
+          state.fireCooldown = 0.24;
+        }
+        playTone(760, 0.07, 'square', 0.035, 340);
+      }
+
+      function spawnEnemy() {
+        const isBig = Math.random() < Math.min(0.18 + state.difficulty * 0.02, 0.42);
+        const radius = isBig ? 26 + Math.random() * 8 : 15 + Math.random() * 6;
+        state.enemies.push({
+          x: radius + Math.random() * Math.max(20, state.width - radius * 2),
+          y: -radius - 10,
+          vx: (Math.random() - 0.5) * 70 * Math.min(state.difficulty, 2.2),
+          vy: (isBig ? 95 : 155) * (0.85 + Math.random() * 0.45) * Math.min(1 + (state.difficulty - 1) * 0.12, 2.1),
+          radius,
+          hp: isBig ? 3 : 1,
+          rot: Math.random() * Math.PI * 2,
+          vRot: (Math.random() - 0.5) * 3.2,
+          color: isBig ? '#f43f5e' : '#fb923c'
+        });
+      }
+
+      function spawnPowerup() {
+        const types = ['shield', 'rapid', 'life'];
+        const type = types[Math.floor(Math.random() * types.length)];
+        state.powerups.push({
+          x: 32 + Math.random() * Math.max(20, state.width - 64),
+          y: -20,
+          vy: 120,
+          radius: 14,
+          type
+        });
+      }
+
+      function damagePlayer() {
+        if (state.shieldTimer > 0) {
+          state.shieldTimer = 0;
+          state.shake = 10;
+          spawnParticles(state.player.x, state.player.y, '#38bdf8', 22, 240);
+          playTone(320, 0.2, 'triangle', 0.08, 160);
+          return;
+        }
+        state.lives -= 1;
+        state.shake = 16;
+        spawnParticles(state.player.x, state.player.y, '#fb7185', 26, 260);
+        playTone(190, 0.3, 'sawtooth', 0.09, 70);
+        updateHud();
+        if (state.lives <= 0) {
+          gameOver();
+        }
+      }
+
+      function update(dt) {
+        for (const s of state.stars) {
+          s.y += s.speed * dt * (state.mode === 'playing' ? 1.4 : 0.5);
+          if (s.y > state.height) {
+            s.y = -4;
+            s.x = Math.random() * state.width;
+          }
+        }
+
+        for (let i = state.particles.length - 1; i >= 0; i--) {
+          const pt = state.particles[i];
+          pt.x += pt.vx * dt;
+          pt.y += pt.vy * dt;
+          pt.life -= dt;
+          if (pt.life <= 0) state.particles.splice(i, 1);
+        }
+
+        if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 36);
+        if (state.mode !== 'playing') return;
+
+        state.difficulty = 1 + state.score / 250;
+        if (state.fireCooldown > 0) state.fireCooldown -= dt;
+        if (state.shieldTimer > 0) state.shieldTimer -= dt;
+        if (state.rapidTimer > 0) state.rapidTimer -= dt;
+
+        const p = state.player;
+        let moveDir = 0;
+        if (state.keys.left) moveDir -= 1;
+        if (state.keys.right) moveDir += 1;
+
+        if (moveDir !== 0) {
+          p.x += moveDir * p.speed * dt;
+        } else if (state.pointerX !== null) {
+          const diff = state.pointerX - p.x;
+          p.x += diff * Math.min(1, dt * 14);
+        }
+        p.x = Math.min(Math.max(p.x, 28), state.width - 28);
+
+        if (state.keys.fire) fireBullet();
+
+        state.spawnTimer -= dt;
+        if (state.spawnTimer <= 0) {
+          spawnEnemy();
+          state.spawnTimer = Math.max(0.28, 0.95 - state.difficulty * 0.08);
+        }
+
+        state.powerupTimer -= dt;
+        if (state.powerupTimer <= 0) {
+          spawnPowerup();
+          state.powerupTimer = 10 + Math.random() * 6;
+        }
+
+        for (let i = state.bullets.length - 1; i >= 0; i--) {
+          const b = state.bullets[i];
+          b.y += b.vy * dt;
+          if (b.y < -20) state.bullets.splice(i, 1);
+        }
+
+        for (let i = state.enemies.length - 1; i >= 0; i--) {
+          const e = state.enemies[i];
+          e.x += e.vx * dt;
+          e.y += e.vy * dt;
+          e.rot += e.vRot * dt;
+
+          if (e.x < e.radius) { e.x = e.radius; e.vx *= -1; }
+          if (e.x > state.width - e.radius) { e.x = state.width - e.radius; e.vx *= -1; }
+
+          let destroyed = false;
+          for (let j = state.bullets.length - 1; j >= 0; j--) {
+            const b = state.bullets[j];
+            const dx = b.x - e.x;
+            const dy = b.y - e.y;
+            if (dx * dx + dy * dy < (e.radius + 6) * (e.radius + 6)) {
+              state.bullets.splice(j, 1);
+              e.hp -= 1;
+              spawnParticles(b.x, b.y, b.color, 6, 120);
+              if (e.hp <= 0) {
+                state.score += e.radius > 22 ? 25 : 10;
+                updateHud();
+                spawnParticles(e.x, e.y, e.color, 18, 220);
+                playTone(180, 0.14, 'triangle', 0.06, 65);
+                state.enemies.splice(i, 1);
+                destroyed = true;
+              }
+              break;
+            }
+          }
+          if (destroyed) continue;
+
+          const pdx = e.x - p.x;
+          const pdy = e.y - p.y;
+          if (pdx * pdx + pdy * pdy < (e.radius + 20) * (e.radius + 20)) {
+            state.enemies.splice(i, 1);
+            damagePlayer();
+            continue;
+          }
+
+          if (e.y - e.radius > state.height + 16) {
+            state.enemies.splice(i, 1);
+          }
+        }
+
+        for (let i = state.powerups.length - 1; i >= 0; i--) {
+          const pw = state.powerups[i];
+          pw.y += pw.vy * dt;
+          const dx = pw.x - p.x;
+          const dy = pw.y - p.y;
+          if (dx * dx + dy * dy < (pw.radius + 24) * (pw.radius + 24)) {
+            if (pw.type === 'shield') state.shieldTimer = 8;
+            if (pw.type === 'rapid') state.rapidTimer = 7;
+            if (pw.type === 'life') {
+              state.lives = Math.min(5, state.lives + 1);
+              updateHud();
+            }
+            state.score += 15;
+            updateHud();
+            spawnParticles(pw.x, pw.y, '#34d399', 16, 180);
+            playTone(580, 0.18, 'sine', 0.07, 980);
+            state.powerups.splice(i, 1);
+            continue;
+          }
+          if (pw.y > state.height + 30) state.powerups.splice(i, 1);
+        }
+      }
+
+      function draw() {
+        ctx.save();
+        if (state.shake > 0) {
+          ctx.translate((Math.random() - 0.5) * state.shake, (Math.random() - 0.5) * state.shake);
+        }
+
+        ctx.clearRect(0, 0, state.width, state.height);
+
+        for (const s of state.stars) {
+          ctx.fillStyle = `rgba(226, 232, 240, ${s.alpha})`;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        for (const b of state.bullets) {
+          ctx.save();
+          ctx.shadowBlur = 12;
+          ctx.shadowColor = b.color;
+          ctx.fillStyle = b.color;
+          ctx.beginPath();
+          ctx.roundRect(b.x - 2.5, b.y - 10, 5, 18, 3);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        for (const e of state.enemies) {
+          ctx.save();
+          ctx.translate(e.x, e.y);
+          ctx.rotate(e.rot);
+          ctx.shadowBlur = 14;
+          ctx.shadowColor = e.color;
+          ctx.strokeStyle = e.color;
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          const sides = 7;
+          for (let i = 0; i < sides; i++) {
+            const a = (i / sides) * Math.PI * 2;
+            const r = e.radius * (i % 2 === 0 ? 1 : 0.78);
+            const x = Math.cos(a) * r;
+            const y = Math.sin(a) * r;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        for (const pw of state.powerups) {
+          const color = pw.type === 'shield' ? '#38bdf8' : pw.type === 'rapid' ? '#a855f7' : '#34d399';
+          const label = pw.type === 'shield' ? 'K' : pw.type === 'rapid' ? 'H' : '+';
+          ctx.save();
+          ctx.shadowBlur = 16;
+          ctx.shadowColor = color;
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(pw.x, pw.y, pw.radius, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#f8fafc';
+          ctx.font = 'bold 13px Orbitron, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(label, pw.x, pw.y + 1);
+          ctx.restore();
+        }
+
+        if (state.mode !== 'gameover') {
+          const p = state.player;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.shadowBlur = 18;
+          ctx.shadowColor = '#22d3ee';
+          ctx.fillStyle = '#0f172a';
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(0, -24);
+          ctx.lineTo(22, 16);
+          ctx.lineTo(0, 8);
+          ctx.lineTo(-22, 16);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#f59e0b';
+          ctx.beginPath();
+          ctx.moveTo(-7, 13);
+          ctx.lineTo(0, 24 + Math.random() * 8);
+          ctx.lineTo(7, 13);
+          ctx.closePath();
+          ctx.fill();
+
+          if (state.shieldTimer > 0) {
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(0, 0, 34, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        for (const pt of state.particles) {
+          ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+          ctx.fillStyle = pt.color;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        ctx.restore();
+      }
+
+      let lastTime = performance.now();
+      function loop(now) {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+        update(dt);
+        draw();
+        requestAnimationFrame(loop);
+      }
+
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') state.keys.left = true;
+        if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') state.keys.right = true;
+        if (e.code === 'Space') {
+          e.preventDefault();
+          state.keys.fire = true;
+        }
+        if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') {
+          togglePause();
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') state.keys.left = false;
+        if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') state.keys.right = false;
+        if (e.code === 'Space') state.keys.fire = false;
+      });
+
+      canvas.addEventListener('pointerdown', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        state.pointerX = e.clientX - rect.left;
+        if (state.mode === 'playing') fireBullet();
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        if (e.buttons === 0 && e.pointerType === 'mouse') return;
+        const rect = canvas.getBoundingClientRect();
+        state.pointerX = e.clientX - rect.left;
+      });
+
+      canvas.addEventListener('pointerup', () => {
+        state.pointerX = null;
+      });
+
+      function bindHoldButton(btn, keyName) {
+        const down = (e) => { e.preventDefault(); state.keys[keyName] = true; btn.classList.add('active'); };
+        const up = (e) => { e.preventDefault(); state.keys[keyName] = false; btn.classList.remove('active'); };
+        btn.addEventListener('pointerdown', down);
+        window.addEventListener('pointerup', up);
+        btn.addEventListener('pointercancel', up);
+      }
+
+      bindHoldButton(leftBtn, 'left');
+      bindHoldButton(rightBtn, 'right');
+      bindHoldButton(fireBtn, 'fire');
+
+      startBtn.addEventListener('click', startGame);
+      pauseBtn.addEventListener('click', togglePause);
+      soundBtn.addEventListener('click', () => {
+        soundEnabled = !soundEnabled;
+        soundBtn.textContent = soundEnabled ? 'Ses: Açık' : 'Ses: Kapalı';
+      });
+
+      updateHud();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
